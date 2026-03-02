@@ -1,10 +1,9 @@
 import asyncio
 import dataclasses
 import decimal
-from collections.abc import Awaitable
 from typing import Callable, Iterable, Tuple
 
-from sortedcontainers import SortedDict
+from sortedcontainers import SortedDict  # type: ignore[import-untyped]
 
 from x10.perpetual.configuration import EndpointConfig
 from x10.perpetual.orderbooks import OrderbookUpdateModel
@@ -32,12 +31,17 @@ class OrderBook:
     async def create(
         endpoint_config: EndpointConfig,
         market_name: str,
-        best_ask_change_callback: Callable[[OrderBookEntry | None], Awaitable[None]] | None = None,
-        best_bid_change_callback: Callable[[OrderBookEntry | None], Awaitable[None]] | None = None,
+        best_ask_change_callback: Callable[[OrderBookEntry | None], None] | None = None,
+        best_bid_change_callback: Callable[[OrderBookEntry | None], None] | None = None,
         start=False,
-        depth: int | None = None,
+        depth_1: bool = False,
     ) -> "OrderBook":
-        ob = OrderBook(endpoint_config, market_name, best_ask_change_callback, best_bid_change_callback, depth)
+        ob = OrderBook(
+            endpoint_config,
+            market_name,
+            best_ask_change_callback,
+            best_bid_change_callback,
+        )
         if start:
             await ob.start_orderbook()
         return ob
@@ -46,20 +50,18 @@ class OrderBook:
         self,
         endpoint_config: EndpointConfig,
         market_name: str,
-        best_ask_change_callback: Callable[[OrderBookEntry | None], Awaitable[None]] | None = None,
-        best_bid_change_callback: Callable[[OrderBookEntry | None], Awaitable[None]] | None = None,
-        depth: int | None = None,
+        best_ask_change_callback: Callable[[OrderBookEntry | None], None] | None = None,
+        best_bid_change_callback: Callable[[OrderBookEntry | None], None] | None = None,
     ) -> None:
         self.__stream_client = PerpetualStreamClient(api_url=endpoint_config.stream_url)
         self.__market_name = market_name
         self.__task: asyncio.Task | None = None
-        self._bid_prices: "SortedDict[decimal.Decimal, OrderBookEntry]" = SortedDict()  # type: ignore
-        self._ask_prices: "SortedDict[decimal.Decimal, OrderBookEntry]" = SortedDict()  # type: ignore
+        self._bid_prices: SortedDict[decimal.Decimal, OrderBookEntry] = SortedDict()
+        self._ask_prices: SortedDict[decimal.Decimal, OrderBookEntry] = SortedDict()
         self.best_ask_change_callback = best_ask_change_callback
         self.best_bid_change_callback = best_bid_change_callback
-        self.depth = depth
 
-    async def update_orderbook(self, data: OrderbookUpdateModel):
+    def update_orderbook(self, data: OrderbookUpdateModel):
         best_bid_before_update = self.best_bid()
         for bid in data.bid:
             if bid.price in self._bid_prices:
@@ -75,7 +77,7 @@ class OrderBook:
         now_best_bid = self.best_bid()
         if best_bid_before_update != now_best_bid:
             if self.best_bid_change_callback:
-                await self.best_bid_change_callback(now_best_bid)
+                self.best_bid_change_callback(now_best_bid)
 
         best_ask_before_update = self.best_ask()
         for ask in data.ask:
@@ -92,49 +94,37 @@ class OrderBook:
         now_best_ask = self.best_ask()
         if best_ask_before_update != now_best_ask:
             if self.best_ask_change_callback:
-                await self.best_ask_change_callback(now_best_ask)
+                self.best_ask_change_callback(now_best_ask)
 
-    async def init_orderbook(self, data: OrderbookUpdateModel):
-        self._bid_prices.clear()
-        self._ask_prices.clear()
-
-        best_bid_before_update = self.best_bid()
+    def init_orderbook(self, data: OrderbookUpdateModel):
         for bid in data.bid:
             self._bid_prices[bid.price] = OrderBookEntry(
                 price=bid.price,
                 amount=bid.qty,
             )
-        now_best_bid = self.best_bid()
-        if best_bid_before_update != now_best_bid:
-            if self.best_bid_change_callback:
-                await self.best_bid_change_callback(now_best_bid)
-
-        best_ask_before_update = self.best_ask()
         for ask in data.ask:
             self._ask_prices[ask.price] = OrderBookEntry(
                 price=ask.price,
                 amount=ask.qty,
             )
-        now_best_ask = self.best_ask()
-        if best_ask_before_update != now_best_ask:
-            if self.best_ask_change_callback:
-                await self.best_ask_change_callback(now_best_ask)
 
     async def start_orderbook(self) -> asyncio.Task:
         loop = asyncio.get_running_loop()
 
         async def inner():
             while True:
-                async with self.__stream_client.subscribe_to_orderbooks(self.__market_name, depth=self.depth) as stream:
+                print(f"Connecting to orderbook stream for market: {self.__market_name}")
+                async with self.__stream_client.subscribe_to_orderbooks(self.__market_name) as stream:
                     async for event in stream:
-                        if event.type == StreamDataType.SNAPSHOT:
+                        if event.type == StreamDataType.SNAPSHOT.value:
                             if not event.data:
                                 continue
-                            await self.init_orderbook(event.data)
-                        elif event.type == StreamDataType.DELTA:
+                            self.init_orderbook(event.data)
+                        elif event.type == StreamDataType.DELTA.value:
                             if not event.data:
                                 continue
-                            await self.update_orderbook(event.data)
+                            self.update_orderbook(event.data)
+                print("Orderbook stream disconnected, reconnecting...")
                 await asyncio.sleep(1)
 
         self.__task = loop.create_task(inner())
@@ -228,6 +218,3 @@ class OrderBook:
                 return None
             return self.__price_impact_qty(qty, self._ask_prices.items())
         return None
-
-    async def close(self):
-        self.stop_orderbook()

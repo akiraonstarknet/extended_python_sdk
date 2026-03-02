@@ -9,11 +9,10 @@ from x10.perpetual.configuration import EndpointConfig
 from x10.perpetual.markets import MarketModel
 from x10.perpetual.order_object import create_order_object
 from x10.perpetual.orders import (
-    NewOrderModel,
     OpenOrderModel,
     OrderSide,
     OrderStatus,
-    TimeInForce,
+    PerpetualOrderModel,
 )
 from x10.perpetual.stream_client.perpetual_stream_connection import (
     PerpetualStreamConnection,
@@ -111,19 +110,23 @@ class BlockingTradingClient:
                 cancel_waiter.condition.notify_all()
 
     async def __handle_update(self, order: OpenOrderModel):
-        order_waiter: OrderWaiter | None = self.__order_waiters.get(order.external_id)
-        if not order_waiter:
-            return
-        async with order_waiter.condition:
-            order_waiter.open_order = TimedOpenOrderModel(
-                start_nanos=order_waiter.start_nanos,
-                end_nanos=time.time_ns(),
-                open_order=order,
-            )
-            order_waiter.condition.notify_all()
+        if order.status == OrderStatus.NEW.value:
+            if order.external_id not in self.__order_waiters:
+                return
+            order_waiter = self.__order_waiters.get(order.external_id)
+            if not order_waiter:
+                return
+            if order_waiter.condition:
+                async with order_waiter.condition:
+                    order_waiter.open_order = TimedOpenOrderModel(
+                        start_nanos=order_waiter.start_nanos,
+                        end_nanos=time.time_ns(),
+                        open_order=order,
+                    )
+                    order_waiter.condition.notify_all()
 
     async def __handle_order(self, order: OpenOrderModel):
-        if order.status == OrderStatus.CANCELLED:
+        if order.status == OrderStatus.CANCELLED.value:
             await self.__handle_cancel(order.external_id)
         else:
             await self.__handle_update(order)
@@ -202,13 +205,12 @@ class BlockingTradingClient:
         external_id: str | None = None,
         builder_fee: Decimal | None = None,
         builder_id: int | None = None,
-        time_in_force: TimeInForce = TimeInForce.GTT,
     ) -> TimedOpenOrderModel:
         market = (await self.get_markets()).get(market_name)
         if not market:
             raise ValueError(f"Market '{market_name}' not found.")
 
-        order: NewOrderModel = create_order_object(
+        order: PerpetualOrderModel = create_order_object(
             account=self.__account,
             market=market,
             amount_of_synthetic=amount_of_synthetic,
@@ -220,7 +222,6 @@ class BlockingTradingClient:
             order_external_id=external_id,
             builder_fee=builder_fee,
             builder_id=builder_id,
-            time_in_force=time_in_force,
         )
 
         if order.id in self.__order_waiters:
@@ -242,9 +243,3 @@ class BlockingTradingClient:
             if not open_model:
                 raise ValueError("No Fill or Placement received for order")
             return open_model
-
-    async def close(self):
-        if self.__stream_task:
-            self.__stream_task.cancel()
-        if self.__account_stream:
-            await self.__account_stream.close()
