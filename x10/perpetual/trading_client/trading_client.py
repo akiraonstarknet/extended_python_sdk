@@ -5,14 +5,14 @@ from typing import Dict, Optional
 from x10.perpetual.accounts import StarkPerpetualAccount
 from x10.perpetual.configuration import EndpointConfig
 from x10.perpetual.markets import MarketModel
-from x10.perpetual.order_object import OrderTpslTriggerParam, create_order_object
+from x10.perpetual.order_object import create_order_object
 from x10.perpetual.orders import (
     OrderSide,
-    OrderTpslType,
     PlacedOrderModel,
     SelfTradeProtectionLevel,
     TimeInForce,
 )
+from x10.perpetual.positions import PositionSide
 from x10.perpetual.trading_client.account_module import AccountModule
 from x10.perpetual.trading_client.info_module import InfoModule
 from x10.perpetual.trading_client.markets_information_module import (
@@ -57,18 +57,15 @@ class PerpetualTradingClient:
         builder_fee: Optional[Decimal] = None,
         builder_id: Optional[int] = None,
         reduce_only: bool = False,
-        tp_sl_type: Optional[OrderTpslType] = None,
-        take_profit: Optional[OrderTpslTriggerParam] = None,
-        stop_loss: Optional[OrderTpslTriggerParam] = None,
     ) -> WrappedApiResponse[PlacedOrderModel]:
         if not self.__stark_account:
             raise ValueError("Stark account is not set")
 
         if not self.__markets:
-            self.__markets = await self.__markets_info_module.get_markets_dict()
+            markets = await self.__markets_info_module.get_markets()
+            self.__markets = {m.name: m for m in markets.data}
 
         market = self.__markets.get(market_name)
-
         if not market:
             raise ValueError(f"Market {market_name} not found")
 
@@ -91,9 +88,6 @@ class PerpetualTradingClient:
             builder_fee=builder_fee,
             builder_id=builder_id,
             reduce_only=reduce_only,
-            tp_sl_type=tp_sl_type,
-            take_profit=take_profit,
-            stop_loss=stop_loss,
         )
         return await self.__order_management_module.place_order(order)
 
@@ -101,6 +95,23 @@ class PerpetualTradingClient:
         await self.__markets_info_module.close_session()
         await self.__account_module.close_session()
         await self.__order_management_module.close_session()
+
+    async def get_funding_payments(
+        self,
+        *,
+        start_time: int,
+        market_names: Optional[list[str]] = None,
+        position_side: Optional[PositionSide] = None,
+        cursor: Optional[int] = None,
+        limit: Optional[int] = None,
+    ):
+        return await self.__account_module.get_funding_payments(
+            start_time=start_time,
+            market_names=market_names,
+            position_side=position_side,
+            cursor=cursor,
+            limit=limit,
+        )
 
     def __init__(self, endpoint_config: EndpointConfig, stark_account: StarkPerpetualAccount | None = None):
         api_key = stark_account.api_key if stark_account else None

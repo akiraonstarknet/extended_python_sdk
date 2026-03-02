@@ -11,6 +11,7 @@ from x10.perpetual.balances import BalanceModel
 from x10.perpetual.bridges import BridgesConfig, Quote
 from x10.perpetual.clients import ClientModel
 from x10.perpetual.fees import TradingFeeModel
+from x10.perpetual.funding_payments import FundingPaymentModel
 from x10.perpetual.orders import OpenOrderModel, OrderSide, OrderType
 from x10.perpetual.positions import PositionHistoryModel, PositionModel, PositionSide
 from x10.perpetual.trades import AccountTradeModel, TradeType
@@ -107,31 +108,11 @@ class AccountModule(BaseModule):
         )
         return await send_get_request(await self.get_session(), url, List[OpenOrderModel], api_key=self._get_api_key())
 
-    async def get_order_by_id(self, order_id: int) -> WrappedApiResponse[OpenOrderModel]:
-        """
-        https://api.docs.extended.exchange/#get-order-by-id
-        """
-
-        url = self._get_url("/user/orders/<order_id>", order_id=order_id)
-
-        return await send_get_request(await self.get_session(), url, OpenOrderModel, api_key=self._get_api_key())
-
-    async def get_order_by_external_id(self, external_id: str) -> WrappedApiResponse[list[OpenOrderModel]]:
-        """
-        https://api.docs.extended.exchange/#get-order-by-external-id
-        """
-
-        url = self._get_url("/user/orders/external/<external_id>", external_id=external_id)
-
-        return await send_get_request(await self.get_session(), url, list[OpenOrderModel], api_key=self._get_api_key())
-
     async def get_trades(
         self,
-        market_names: Optional[List[str]] = None,
+        market_names: List[str],
         trade_side: Optional[OrderSide] = None,
         trade_type: Optional[TradeType] = None,
-        cursor: Optional[int] = None,
-        limit: Optional[int] = None,
     ) -> WrappedApiResponse[List[AccountTradeModel]]:
         """
         https://api.docs.extended.exchange/#get-trades
@@ -139,15 +120,43 @@ class AccountModule(BaseModule):
 
         url = self._get_url(
             "/user/trades",
-            query={"market": market_names, "side": trade_side, "type": trade_type, "cursor": cursor, "limit": limit},
+            query={"market": market_names, "side": trade_side, "type": trade_type},
         )
 
         return await send_get_request(
             await self.get_session(), url, List[AccountTradeModel], api_key=self._get_api_key()
         )
 
+    async def get_funding_payments(
+        self,
+        *,
+        start_time: int,
+        market_names: Optional[List[str]] = None,
+        position_side: Optional[PositionSide] = None,
+        cursor: Optional[int] = None,
+        limit: Optional[int] = None,
+    ) -> WrappedApiResponse[List[FundingPaymentModel]]:
+        """
+        https://api.docs.extended.exchange/#get-funding-payments
+        """
+
+        url = self._get_url(
+            "/user/funding/history",
+            query={
+                "market": market_names,
+                "side": position_side,
+                "startTime": start_time,
+                # "cursor": cursor,
+                # "limit": limit,
+            },
+        )
+
+        return await send_get_request(
+            await self.get_session(), url, List[FundingPaymentModel], api_key=self._get_api_key()
+        )
+
     async def get_fees(
-        self, *, market_names: Optional[List[str]] = None, builder_id: Optional[int] = None
+        self, *, market_names: List[str], builder_id: Optional[int] = None
     ) -> WrappedApiResponse[List[TradingFeeModel]]:
         """
         https://api.docs.extended.exchange/#get-fees
@@ -162,7 +171,7 @@ class AccountModule(BaseModule):
         )
         return await send_get_request(await self.get_session(), url, List[TradingFeeModel], api_key=self._get_api_key())
 
-    async def get_leverage(self, market_names: Optional[List[str]] = None) -> WrappedApiResponse[List[AccountLeverage]]:
+    async def get_leverage(self, market_names: List[str]) -> WrappedApiResponse[List[AccountLeverage]]:
         """
         https://api.docs.extended.exchange/#get-current-leverage
         """

@@ -1,35 +1,34 @@
 from decimal import Decimal
+from enum import Enum
 from typing import Optional
-
-from strenum import StrEnum
 
 from x10.utils.model import HexValue, SettlementSignatureModel, X10BaseModel
 
 
-class TimeInForce(StrEnum):
+class TimeInForce(Enum):
     GTT = "GTT"
     IOC = "IOC"
     FOK = "FOK"
 
 
-class OrderSide(StrEnum):
+class OrderSide(Enum):
     BUY = "BUY"
     SELL = "SELL"
 
 
-class OrderType(StrEnum):
+class OrderType(Enum):
     LIMIT = "LIMIT"
     CONDITIONAL = "CONDITIONAL"
     MARKET = "MARKET"
     TPSL = "TPSL"
 
 
-class OrderTpslType(StrEnum):
+class OrderTpslType(Enum):
     ORDER = "ORDER"
     POSITION = "POSITION"
 
 
-class OrderStatus(StrEnum):
+class OrderStatus(Enum):
     # Technical status
     UNKNOWN = "UNKNOWN"
 
@@ -42,7 +41,7 @@ class OrderStatus(StrEnum):
     REJECTED = "REJECTED"
 
 
-class OrderStatusReason(StrEnum):
+class OrderStatusReason(Enum):
     # Technical status
     UNKNOWN = "UNKNOWN"
 
@@ -72,7 +71,7 @@ class OrderStatusReason(StrEnum):
     TRADING_OFF_MODE = "TRADING_OFF_MODE"
 
 
-class OrderTriggerPriceType(StrEnum):
+class OrderTriggerPriceType(Enum):
     # Technical status
     UNKNOWN = "UNKNOWN"
 
@@ -81,7 +80,7 @@ class OrderTriggerPriceType(StrEnum):
     LAST = "LAST"
 
 
-class OrderTriggerDirection(StrEnum):
+class OrderTriggerDirection(Enum):
     # Technical status
     UNKNOWN = "UNKNOWN"
 
@@ -89,7 +88,7 @@ class OrderTriggerDirection(StrEnum):
     DOWN = "DOWN"
 
 
-class OrderPriceType(StrEnum):
+class OrderPriceType(Enum):
     # Technical status
     UNKNOWN = "UNKNOWN"
 
@@ -97,7 +96,7 @@ class OrderPriceType(StrEnum):
     LIMIT = "LIMIT"
 
 
-class SelfTradeProtectionLevel(StrEnum):
+class SelfTradeProtectionLevel(Enum):
     DISABLED = "DISABLED"
     ACCOUNT = "ACCOUNT"
     CLIENT = "CLIENT"
@@ -131,7 +130,7 @@ class CreateOrderTpslTriggerModel(X10BaseModel):
     debugging_amounts: Optional[StarkDebuggingOrderAmountsModel] = None
 
 
-class NewOrderModel(X10BaseModel):
+class PerpetualOrderModel(X10BaseModel):
     id: str
     market: str
     type: OrderType
@@ -161,14 +160,6 @@ class PlacedOrderModel(X10BaseModel):
     external_id: str
 
 
-class OpenOrderTpslTriggerModel(X10BaseModel):
-    trigger_price: Decimal
-    trigger_price_type: OrderTriggerPriceType
-    price: Decimal
-    price_type: OrderPriceType
-    status: Optional[OrderStatus] = None
-
-
 class OpenOrderModel(X10BaseModel):
     id: int
     account_id: int
@@ -188,7 +179,3 @@ class OpenOrderModel(X10BaseModel):
     created_time: int
     updated_time: int
     expiry_time: Optional[int] = None
-    time_in_force: TimeInForce
-    tp_sl_type: Optional[OrderTpslType] = None
-    take_profit: Optional[OpenOrderTpslTriggerModel] = None
-    stop_loss: Optional[OpenOrderTpslTriggerModel] = None

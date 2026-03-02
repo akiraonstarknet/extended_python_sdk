@@ -1,32 +1,25 @@
 from decimal import Decimal
+from enum import Enum
 from typing import Optional
-
-from strenum import StrEnum
 
 from x10.utils.model import X10BaseModel
 
 
-class ExitType(StrEnum):
+class ExitType(Enum):
     TRADE = "TRADE"
     LIQUIDATION = "LIQUIDATION"
     ADL = "ADL"
 
 
-class PositionSide(StrEnum):
+class PositionSide(Enum):
     LONG = "LONG"
     SHORT = "SHORT"
-
-
-class PositionStatus(StrEnum):
-    OPENED = "OPENED"
-    CLOSED = "CLOSED"
 
 
 class PositionModel(X10BaseModel):
     id: int
     account_id: int
     market: str
-    status: PositionStatus
     side: PositionSide
     leverage: Decimal
     size: Decimal
@@ -43,25 +36,16 @@ class PositionModel(X10BaseModel):
     updated_at: int
 
 
-class RealisedPnlBreakdownModel(X10BaseModel):
-    trade_pnl: Decimal
-    funding_fees: Decimal
-    open_fees: Decimal
-    close_fees: Decimal
-
-
 class PositionHistoryModel(X10BaseModel):
     id: int
     account_id: int
     market: str
     side: PositionSide
-    size: Decimal
-    max_position_size: Decimal
     leverage: Decimal
+    size: Decimal
     open_price: Decimal
+    exit_type: Optional[ExitType] = None
     exit_price: Optional[Decimal] = None
     realised_pnl: Decimal
-    realised_pnl_breakdown: RealisedPnlBreakdownModel
     created_time: int
-    exit_type: Optional[ExitType] = None
     closed_time: Optional[int] = None

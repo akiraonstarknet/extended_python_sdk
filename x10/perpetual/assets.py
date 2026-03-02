@@ -1,8 +1,7 @@
 from dataclasses import dataclass
 from decimal import Context, Decimal
+from enum import Enum
 from typing import Optional
-
-from strenum import StrEnum
 
 from x10.utils.model import HexValue, X10BaseModel
 
@@ -38,7 +37,7 @@ class Asset:
         return int(internal * Decimal(self.l1_resolution))
 
 
-class AssetOperationType(StrEnum):
+class AssetOperationType(str, Enum):
     CLAIM = "CLAIM"
     DEPOSIT = "DEPOSIT"
     FAST_WITHDRAWAL = "FAST_WITHDRAWAL"
@@ -46,7 +45,7 @@ class AssetOperationType(StrEnum):
     TRANSFER = "TRANSFER"
 
 
-class AssetOperationStatus(StrEnum):
+class AssetOperationStatus(Enum):
     # Technical status
     UNKNOWN = "UNKNOWN"
 
